@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Medicaid Income Limits</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lexend&display=swap" rel="stylesheet" />
+  <script src="https://jsuites.net/v4/jsuites.js"></script>
+  <link rel="stylesheet" href="https://jsuites.net/v4/jsuites.css" type="text/css" />
+  <script src="https://cdn.jsdelivr.net/npm/jspreadsheet-ce@4/dist/index.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jspreadsheet-ce@4/dist/jspreadsheet.min.css" type="text/css" />
+  <style>
+    body {
+      font-family: Verdana, sans-serif;
+      margin: 16px;
+      color: #000000;
+    }
+    #status {
+      font-size: 14px;
+      color: #334155;
+      margin-bottom: 8px;
+    }
+    #status a {
+      color: #3D85C6;
+    }
+
+    /* Hide the default A/B header row, row-number column, and its <col> slot */
+    .jexcel > colgroup > col:first-child,
+    .jexcel > thead,
+    .jexcel > tbody > tr > td.jexcel_row {
+      display: none !important;
+    }
+
+    /* Row 1: merged title cell matching Google Sheet (Lexend 15pt, white on #3D85C6, 47px tall) */
+    .jexcel > tbody > tr:nth-child(1) > td {
+      background-color: #3D85C6 !important;
+      color: #FFFFFF !important;
+      font-family: 'Lexend', sans-serif !important;
+      font-size: 20px !important;
+      font-weight: 400 !important;
+      text-align: center !important;
+      vertical-align: middle !important;
+      height: 47px !important;
+      border-color: #3D85C6 !important;
+    }
+
+    /* Rows 2-10: column headers & data rows (Verdana 12pt, black on #CFE2F3, 32px tall) */
+    .jexcel > tbody > tr:nth-child(n+2) > td {
+      background-color: #CFE2F3 !important;
+      color: #000000 !important;
+      font-family: Verdana, sans-serif !important;
+      font-size: 16px !important;
+      font-weight: 400 !important;
+      text-align: center !important;
+      vertical-align: middle !important;
+      height: 32px !important;
+      border-color: #b5cde4 !important;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="status"></div>
+  <div id="spreadsheet"></div>
+
+  <script>
+    function renderTable(dataRows) {
+      const container = document.getElementById('spreadsheet');
+      container.innerHTML = '';
+
+      const rows = [
+        ['Medicaid Income Limits', ''],
+        ['Household Size', 'Max Annual Income'],
+        ...dataRows
+      ];
+
+      jspreadsheet(container, {
+        data: rows,
+        mergeCells: {
+          A1: [2, 1]
+        },
+        columns: [
+          { type: 'text', width: 220, readOnly: true },
+          { type: 'text', width: 220, readOnly: true }
+        ],
+        allowInsertRow: false,
+        allowInsertColumn: false,
+        allowDeleteRow: false,
+        allowDeleteColumn: false,
+        columnSorting: false
+      });
+    }
+
+    async function loadUtahMedicaidData() {
+      const year = new Date().getFullYear();
+      const status = document.getElementById('status');
+      status.textContent = `Loading ${year} Utah Medicaid guidelines...`;
+
+      const state = 'us';
+      const sizes = [1, 2, 3, 4, 5, 6, 7, 8];
+      const baseUrl = 'https://aspe.hhs.gov/topics/poverty-economic-mobility/poverty-guidelines/api';
+
+      try {
+        const responses = await Promise.all(
+          sizes.map(size =>
+            fetch(`${baseUrl}/${year}/${state}/${size}`).then(res => {
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              return res.json();
+            })
+          )
+        );
+
+        const dataRows = responses.map(item => {
+          const baseThreshold = Number(item.data.income);
+          const medicaidThreshold = Math.round(baseThreshold * 1.33);
+          return [
+            String(item.data.household_size),
+            '$' + medicaidThreshold.toLocaleString('en-US')
+          ];
+        });
+
+        renderTable(dataRows);
+        status.textContent = '';
+      } catch (err) {
+        renderTable(sizes.map(size => [String(size), '—']));
+        status.innerHTML =
+          `Unable to load ${year} HHS Federal Poverty Guidelines. You can view them directly at ` +
+          `<a href="https://aspe.hhs.gov/topics/poverty-economic-mobility/poverty-guidelines" target="_blank" rel="noopener noreferrer">HHS Poverty Guidelines</a>.`;
+        console.error(err);
+      }
+    }
+
+    loadUtahMedicaidData();
+  </script>
+</body>
+</html>
